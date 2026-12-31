@@ -1,4 +1,16 @@
-# MAR3501 3.5 吋 TFT LCD Shield (8 位元並列) + Raspberry Pi 4 Model B
+# Pi Touch Panel
+
+**繁體中文** | [English](README.en.md)
+
+用 Raspberry Pi 4 Model B 和 MAR3501 3.5 吋螢幕（Arduino 規格，8 位元並列）做的桌上觸控面板，全部用 Python 寫成。
+
+![面板預覽](panel_preview.png)
+
+- 顯示桌機的 GPU、CPU、記憶體，以及 Claude 和 Codex 的用量
+- 從面板執行桌機快捷鍵、喚醒桌機、查看網路、重開或關閉樹莓派
+- 直接驅動螢幕，不需要核心驅動；觸控選單不需要另外買 ADC
+
+第一次使用請依序做第 1、2、3、5 步，第 4 步可以跳過。
 
 ## 1. 接線（先關機、拔電源）
 
@@ -31,14 +43,14 @@
 
 ## 2. 點亮螢幕
 
-**這張 SD 卡如果跑過舊專案**，先在 Pi 上停用它的核心驅動。兩邊會搶同一組腳位：
+**這張 SD 卡如果用過 `mar3501` 的 fbtft overlay**，先在 Pi 上停用那個核心驅動。兩邊會搶同一組腳位：
 
 ```bash
 sudo sed -i 's/^dtoverlay=mar3501/#&/' /boot/firmware/config.txt
 sudo reboot
 ```
 
-要回到舊專案時，把那一行開頭的 `#` 刪掉再重開機。
+要改回 overlay 時，把那一行開頭的 `#` 刪掉再重開機。
 
 把整個資料夾複製到 Pi，在 Pi 上執行：
 
@@ -60,7 +72,7 @@ python3 demo_lcd.py
 
 ## 3. 找出觸控腳位（不需要 ADC）
 
-MAR3501 有觸控，MAR3502 沒有。如果背面印的是 MAR3502，第 3、4 步不適用。
+MAR3501 有觸控，MAR3502 沒有。如果背面印的是 MAR3502，第 3 到 5 步不適用。
 
 ```bash
 python3 find_touch.py
@@ -74,9 +86,9 @@ python3 demo_touch.py --no-adc
 
 按住變綠，放開變紅。
 
-## 4. 讀觸控座標（需要 MCP3008）
+## 4. 讀觸控座標（選用，需要 MCP3008）
 
-Pi 沒有類比輸入，要知道按在哪裡就需要這顆 ADC。
+面板不需要這一步。Pi 沒有類比輸入，要知道按下的精確座標（例如畫圖）才需要這顆 ADC。
 
 | MCP3008 | 接到 |
 |---|---|
@@ -95,18 +107,7 @@ python3 demo_touch.py
 
 第一次會要求按三個十字校正，之後就是小畫板：上方選顏色，灰色格是清除。
 
-## 檔案
-
-- `config.py`：腳位和所有設定
-- `gpio.py`：GPIO 暫存器
-- `lcd.py`：螢幕驅動
-- `touch.py`：觸控驅動
-- `diagnose.py`：花屏時找出接反的資料線
-- `demo_lcd.py`、`find_touch.py`、`demo_touch.py`：依序執行的三個步驟
-
 ## 5. 觸控面板
-
-![面板預覽](panel_preview.png)
 
 六頁：桌機狀態、AI 用量、桌機快捷鍵、喚醒桌機、網路狀態、樹莓派電源。不需要 MCP3008。
 
@@ -134,7 +135,9 @@ python3 demo_touch.py
 
 ### 樹莓派端
 
-把 `panel.py`、`pages.py`、`monitor.py`、`panel_config.py`、`panel_local.py`、`touch.py`、`test_corners.py` 複製到原本的資料夾，**不要複製 `config.py`**。要用快捷鍵的話，桌機第一次用 `--control` 執行後，把 `pc_agent/panel_key.txt` 也複製過去。然後：
+1. 把 `panel_local.example.py` 複製成 `panel_local.py`，填入桌機的 IP 和 MAC。這個檔案不會提交到 git。
+2. 要用快捷鍵的話，桌機第一次用 `--control` 執行後，把 `pc_agent/panel_key.txt` 複製到 Pi 的面板資料夾。
+3. 執行：
 
 ```bash
 sudo apt install python3-pil fonts-noto-cjk
@@ -142,11 +145,13 @@ python3 test_corners.py     # 只需要做一次
 python3 panel.py
 ```
 
-桌機的 IP 和 MAC 填在 `panel_local.py`（從 `panel_local.example.py` 複製），這個檔案不會提交到 git。螢幕方向、長按秒數在 `panel_config.py`。畫面上下顛倒就把 `ROTATION` 改成 270。
+螢幕方向、長按秒數在 `panel_config.py`。畫面上下顛倒就把 `ROTATION` 改成 270，再重新執行 `test_corners.py`。
+
+更新程式時，**不要覆蓋 Pi 上的 `config.py`**，裡面有第 3 步寫入的觸控設定。也要保留 `panel_local.py`、`panel_key.txt` 和 `touch_zone.json`。
 
 ### AI 用量
 
-桌機每 5 分鐘查一次，面板關掉就停止查詢。它呼叫官方的 `claude` 和 Codex 程式，使用它們自己的登入；不會讀取憑證，也不會送出對話。單獨測試：
+桌機每 5 分鐘查一次，面板關掉就停止查詢。它呼叫官方的 `claude` 和 Codex 程式，使用它們自己的登入；不會讀取憑證，也不會送出對話。要單獨測試，在 `pc_agent` 資料夾執行：
 
 ```powershell
 python usage.py
@@ -182,8 +187,19 @@ python usage.py
 
 網路頁每 5 秒會 ping 一次 `1.1.1.1` 並查詢 `github.com` 的 DNS，用來判斷外網是否正常。
 
-## 授權 / License
+## 檔案
+
+| 檔案 | 用途 |
+|---|---|
+| `config.py` | 接線、螢幕和觸控設定 |
+| `panel_config.py`、`panel_local.py` | 面板設定；後者是這台裝置自己的值 |
+| `gpio.py`、`lcd.py`、`touch.py` | GPIO、螢幕和觸控驅動 |
+| `demo_lcd.py`、`find_touch.py`、`demo_touch.py` | 第 2 到 4 步的程式 |
+| `diagnose.py`、`test_background.py` | 找出花屏和背景雜點的原因 |
+| `test_corners.py` | 學習並測試四個角落 |
+| `panel.py`、`pages.py`、`monitor.py` | 面板主程式、頁面、背景查詢 |
+| `pc_agent/` | 在 Windows 桌機上執行的程式 |
+
+## 授權
 
 本專案採用 MIT 授權：可以自由使用、修改、散布和商業使用，但要保留著作權和授權聲明。軟體依現狀提供，不附任何擔保。以[英文版](LICENSE)為準，另有[繁體中文翻譯](LICENSE.zh-TW.md)供參考。
-
-This project is released under the MIT License. See [LICENSE](LICENSE) for the binding English text; a [Traditional Chinese translation](LICENSE.zh-TW.md) is provided for reference.
