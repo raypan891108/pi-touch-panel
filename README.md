@@ -181,3 +181,9 @@ python usage.py
 | 顯示「權限不足」 | 你的帳號執行 `sudo` 需要密碼，所以面板不能重開機 |
 
 網路頁每 5 秒會 ping 一次 `1.1.1.1` 並查詢 `github.com` 的 DNS，用來判斷外網是否正常。
+
+## 授權 / License
+
+本專案採用 MIT 授權：可以自由使用、修改、散布和商業使用，但要保留著作權和授權聲明。軟體依現狀提供，不附任何擔保。以[英文版](LICENSE)為準，另有[繁體中文翻譯](LICENSE.zh-TW.md)供參考。
+
+This project is released under the MIT License. See [LICENSE](LICENSE) for the binding English text; a [Traditional Chinese translation](LICENSE.zh-TW.md) is provided for reference.
