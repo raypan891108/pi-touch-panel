@@ -1,0 +1,183 @@
+# MAR3501 3.5 吋 TFT LCD Shield (8 位元並列) + Raspberry Pi 4 Model B
+
+## 1. 接線（先關機、拔電源）
+
+![接線圖](wiring.svg)
+
+| 螢幕板 | Pi 實體腳位 | GPIO (BCM) |
+|---|---|---|
+| 5V | 2 | 5V 電源 |
+| GND | 6 | 接地 |
+| **LCD_RD** | **4** | **5V，不接 GPIO** |
+| LCD_D0 | 36 | 16 |
+| LCD_D1 | 11 | 17 |
+| LCD_D2 | 12 | 18 |
+| LCD_D3 | 35 | 19 |
+| LCD_D4 | 38 | 20 |
+| LCD_D5 | 40 | 21 |
+| LCD_D6 | 15 | 22 |
+| LCD_D7 | 16 | 23 |
+| LCD_RS | 18 | 24 |
+| LCD_WR | 22 | 25 |
+| LCD_CS | 37 | 26 |
+| LCD_RST | 13 | 27 |
+
+板子上的 3V3 和 SD_* 腳位先不接。
+
+- **RD 固定接 5V**：螢幕只有在 RD 為低電位時才會輸出資料，固定拉高就不會往 Pi 送電壓。**其他訊號線絕對不要接 5V**。
+- **避開的腳位**：I2C (GPIO 2、3)、UART (14、15)、SPI0 (7–11)。SPI0 留給觸控用的 MCP3008。
+- 想換腳位時，改接線，再改 `config.py` 的 `PINS`。
+- 杜邦線盡量短，15 公分以內較穩定。
+
+## 2. 點亮螢幕
+
+**這張 SD 卡如果跑過舊專案**，先在 Pi 上停用它的核心驅動。兩邊會搶同一組腳位：
+
+```bash
+sudo sed -i 's/^dtoverlay=mar3501/#&/' /boot/firmware/config.txt
+sudo reboot
+```
+
+要回到舊專案時，把那一行開頭的 `#` 刪掉再重開機。
+
+把整個資料夾複製到 Pi，在 Pi 上執行：
+
+```bash
+sudo apt install python3-pil python3-spidev
+python3 demo_lcd.py
+```
+
+應該依序看到紅、綠、藍、色條和 `Hello Pi 4`。
+
+| 現象 | 處理方式 |
+|---|---|
+| 全白或全黑 | 檢查 CS、RS、WR、RST，再把 `CONTROLLER` 改成 `ST7796` 或 `GENERIC` |
+| 紅綠藍正常，但色條花屏 | 執行 `python3 diagnose.py`，最可能是 D6、D7 接反 |
+| 整片雜點 | 檢查 D0–D7 順序，縮短杜邦線，或設 `BUS_DELAY = 5` |
+| 紅藍顛倒 | `BGR = False` |
+| 顏色像底片 | `INVERT = True` |
+| 找不到 `/dev/gpiomem` 或權限不足 | 確認使用者在 `gpio` 群組，或用 `sudo` 執行 |
+
+## 3. 找出觸控腳位（不需要 ADC）
+
+MAR3501 有觸控，MAR3502 沒有。如果背面印的是 MAR3502，第 3、4 步不適用。
+
+```bash
+python3 find_touch.py
+```
+
+先不要碰螢幕，等程式要求時再按。偵測成功會自動寫入 `config.py`，然後執行：
+
+```bash
+python3 demo_touch.py --no-adc
+```
+
+按住變綠，放開變紅。
+
+## 4. 讀觸控座標（需要 MCP3008）
+
+Pi 沒有類比輸入，要知道按在哪裡就需要這顆 ADC。
+
+| MCP3008 | 接到 |
+|---|---|
+| VDD (16)、VREF (15) | 3.3V，實體 1（**不可接 5V**） |
+| AGND (14)、DGND (9) | GND，實體 9 |
+| CLK (13) | 實體 23 (GPIO 11) |
+| DOUT (12) | 實體 21 (GPIO 9) |
+| DIN (11) | 實體 19 (GPIO 10) |
+| CS (10) | 實體 24 (GPIO 8) |
+| CH0 (1)、CH1 (2) | 照 `find_touch.py` 印出的說明，並接到那兩條 LCD 線 |
+
+```bash
+sudo raspi-config nonint do_spi 0
+python3 demo_touch.py
+```
+
+第一次會要求按三個十字校正，之後就是小畫板：上方選顏色，灰色格是清除。
+
+## 檔案
+
+- `config.py`：腳位和所有設定
+- `gpio.py`：GPIO 暫存器
+- `lcd.py`：螢幕驅動
+- `touch.py`：觸控驅動
+- `diagnose.py`：花屏時找出接反的資料線
+- `demo_lcd.py`、`find_touch.py`、`demo_touch.py`：依序執行的三個步驟
+
+## 5. 觸控面板
+
+![面板預覽](panel_preview.png)
+
+六頁：桌機狀態、AI 用量、桌機快捷鍵、喚醒桌機、網路狀態、樹莓派電源。不需要 MCP3008。
+
+- **點右上角**：開啟選單，再點四個角落的其中一格。15 秒沒操作會自動關閉。
+- **點其他地方**：換下一頁。快捷鍵頁是執行那一格的動作，要從選單離開。
+- **長按**：執行該頁的動作。
+
+### 桌機端 (Windows)
+
+1. 用**系統管理員**開 PowerShell，設定防火牆只讓樹莓派連線（`樹莓派IP` 換成實際的 IP，在 Pi 上執行 `hostname -I` 可以查到）：
+
+   ```powershell
+   New-NetFirewallRule -DisplayName "Pi Panel" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 8765 -RemoteAddress 樹莓派IP
+   ```
+
+2. 在 `pc_agent` 資料夾執行：
+
+   ```powershell
+   python agent.py --allow 樹莓派IP --control
+   ```
+
+   不需要快捷鍵時，拿掉 `--control`，它就只能讀狀態，不能控制電腦。
+
+`agent.py` 會拒絕 `--allow` 以外的裝置。要移除防火牆規則：`Remove-NetFirewallRule -DisplayName "Pi Panel"`。
+
+### 樹莓派端
+
+把 `panel.py`、`pages.py`、`monitor.py`、`panel_config.py`、`panel_local.py`、`touch.py`、`test_corners.py` 複製到原本的資料夾，**不要複製 `config.py`**。要用快捷鍵的話，桌機第一次用 `--control` 執行後，把 `pc_agent/panel_key.txt` 也複製過去。然後：
+
+```bash
+sudo apt install python3-pil fonts-noto-cjk
+python3 test_corners.py     # 只需要做一次
+python3 panel.py
+```
+
+桌機的 IP 和 MAC 填在 `panel_local.py`（從 `panel_local.example.py` 複製），這個檔案不會提交到 git。螢幕方向、長按秒數在 `panel_config.py`。畫面上下顛倒就把 `ROTATION` 改成 270。
+
+### AI 用量
+
+桌機每 5 分鐘查一次，面板關掉就停止查詢。它呼叫官方的 `claude` 和 Codex 程式，使用它們自己的登入；不會讀取憑證，也不會送出對話。單獨測試：
+
+```powershell
+python usage.py
+```
+
+顯示「請在桌機登入 claude」時，在桌機執行一次 `claude auth login`。桌面版 App 的登入和命令列是分開的。
+
+### 桌機快捷鍵
+
+- 內建：鎖定電腦、靜音切換、關閉螢幕、睡眠（要按住）。
+- 自訂：編輯 `pc_agent/shortcuts.json` 後重新啟動 `agent.py`。`open` 可以是程式、檔案、資料夾或網址；加上 `"hold": true` 就要按住才執行。
+- 面板只能送出動作的編號，不能送指令。每次都用密鑰簽章，30 秒後失效，也不能重複使用。
+- `panel_key.txt` 等於快捷鍵的鑰匙，不要傳給別人。要換新的就刪掉它，重新啟動 `agent.py`，再複製一次到 Pi。
+
+### 喚醒桌機的前提
+
+- 主機板 BIOS 開啟 Wake-on-LAN（各廠名稱不同，常見的有 Power On By PCI-E）。
+- Windows 裝置管理員 → 有線網卡 → 電源管理 → 勾選「允許這個裝置喚醒電腦」。
+- 桌機接有線網路，Pi 和桌機在同一個內網。
+- 從關機狀態叫不醒時，關閉 Windows 的「快速啟動」再試。
+
+### 常見問題
+
+| 現象 | 處理方式 |
+|---|---|
+| 一直顯示「桌機離線」 | 確認 `agent.py` 在執行、`--allow` 是 Pi 的 IP、防火牆規則有加、`PC_IP` 正確 |
+| 背景有雜點 | 執行 `python3 test_background.py`，照它的結論調整 |
+| 之後突然離線 | 桌機或 Pi 的 IP 可能變了，在路由器把兩台設成固定 IP |
+| 顯示「密鑰不符」或「找不到 panel_key.txt」 | 重新把桌機的 `panel_key.txt` 複製到 Pi |
+| 顯示「兩台電腦時間不一致」 | 兩邊都開啟自動對時 |
+| 點到的角落不對 | 重新執行 `python3 test_corners.py` |
+| 顯示「權限不足」 | 你的帳號執行 `sudo` 需要密碼，所以面板不能重開機 |
+
+網路頁每 5 秒會 ping 一次 `1.1.1.1` 並查詢 `github.com` 的 DNS，用來判斷外網是否正常。

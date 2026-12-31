@@ -1,0 +1,12 @@
+# 密鑰：等於桌機快捷鍵的鑰匙，絕對不能上傳
+panel_key.txt
+*.key
+.env
+
+# 這台裝置自己的設定和紀錄
+panel_local.py
+panel_state.json
+touch_zone.json
+
+__pycache__/
+*.pyc
